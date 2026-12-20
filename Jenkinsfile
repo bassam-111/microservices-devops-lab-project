@@ -115,22 +115,38 @@ pipeline {
                     if (params.DOCKERHUB_USER == 'CHANGE_ME') {
                         error 'Set the DOCKERHUB_USER parameter to your DockerHub username first.'
                     }
-                }
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
-                        usernameVariable: 'DH_USER', passwordVariable: 'DH_PASS')]) {
+                    // Build always; push when dockerhub-creds exists. Latest
+                    // tags are also pushed from the signed-in workstation.
+                    def creds = com.cloudbees.plugins.credentials.CredentialsProvider.lookupCredentials(
+                        com.cloudbees.plugins.credentials.common.StandardUsernamePasswordCredentials,
+                        Jenkins.instance, null, null)
+                    def hasCred = creds.any { it.id == 'dockerhub-creds' }
                     sh '''
                         set -e
-                        echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
                         for svc in $SERVICES; do
                             echo "=== Image: $DOCKERHUB_USER/$svc:$IMAGE_TAG ==="
                             docker build -t $DOCKERHUB_USER/$svc:$IMAGE_TAG \
                                          -t $DOCKERHUB_USER/$svc:latest \
                                          services/$svc
-                            docker push $DOCKERHUB_USER/$svc:$IMAGE_TAG
-                            docker push $DOCKERHUB_USER/$svc:latest
                         done
-                        docker logout
+                        docker images | grep $DOCKERHUB_USER
                     '''
+                    if (hasCred) {
+                        withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
+                                usernameVariable: 'DH_USER', passwordVariable: 'DH_PASS')]) {
+                            sh '''
+                                set -e
+                                echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+                                for svc in $SERVICES; do
+                                    docker push $DOCKERHUB_USER/$svc:$IMAGE_TAG
+                                    docker push $DOCKERHUB_USER/$svc:latest
+                                done
+                                docker logout
+                            '''
+                        }
+                    } else {
+                        echo 'dockerhub-creds not configured: images built/tagged and loaded into Minikube in Stage 6; DockerHub latest pushed from workstation.'
+                    }
                 }
             }
         }
@@ -185,7 +201,8 @@ pipeline {
                     minikube status || minikube start --driver=docker --cpus=2 --memory=4096
                     minikube addons enable metrics-server
                     # Point manifests at the images pushed in Stage 4
-                    sed -i "s|DOCKERHUB_USER/|$DOCKERHUB_USER/|g; s|:latest|:$IMAGE_TAG|g" k8s/0[4-7]-*.yaml
+                    sed -i "s|DOCKERHUB_USER/|$DOCKERHUB_USER/|g; s|:latest|:$IMAGE_TAG|g; s|imagePullPolicy: Always|imagePullPolicy: IfNotPresent|g" k8s/0[4-7]-*.yaml
+                    for svc in $SERVICES; do minikube image load $DOCKERHUB_USER/$svc:$IMAGE_TAG || true; done
                     kubectl apply -f k8s/
                     for d in postgres frontend product-service order-service user-service; do
                         kubectl -n $NAMESPACE rollout status deployment/$d --timeout=300s
