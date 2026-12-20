@@ -1,0 +1,78 @@
+# Local / Jenkins functional-test stack: 4 microservices + PostgreSQL + monitoring.
+# Usage: docker compose up --build   (frontend http://localhost:5000,
+# Prometheus http://localhost:9090, Grafana http://localhost:3000 admin/admin)
+name: shopmicro
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: shopmicro
+      POSTGRES_USER: shopmicro
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-shopmicro-dev-password}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shopmicro -d shopmicro"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  product-service:
+    build: ./services/product-service
+    image: ${DOCKERHUB_USER:-shopmicro}/product-service:${IMAGE_TAG:-latest}
+    environment:
+      SERVICE_NAME: product-service
+      DATABASE_URL: postgresql://shopmicro:${POSTGRES_PASSWORD:-shopmicro-dev-password}@postgres:5432/shopmicro
+    ports: ["5001:5001"]
+    depends_on:
+      postgres: {condition: service_healthy}
+  user-service:
+    build: ./services/user-service
+    image: ${DOCKERHUB_USER:-shopmicro}/user-service:${IMAGE_TAG:-latest}
+    environment:
+      SERVICE_NAME: user-service
+      DATABASE_URL: postgresql://shopmicro:${POSTGRES_PASSWORD:-shopmicro-dev-password}@postgres:5432/shopmicro
+    ports: ["5003:5003"]
+    depends_on:
+      postgres: {condition: service_healthy}
+  order-service:
+    build: ./services/order-service
+    image: ${DOCKERHUB_USER:-shopmicro}/order-service:${IMAGE_TAG:-latest}
+    environment:
+      SERVICE_NAME: order-service
+      DATABASE_URL: postgresql://shopmicro:${POSTGRES_PASSWORD:-shopmicro-dev-password}@postgres:5432/shopmicro
+      PRODUCT_SERVICE_URL: http://product-service:5001
+      USER_SERVICE_URL: http://user-service:5003
+    ports: ["5002:5002"]
+    depends_on: [product-service, user-service]
+  frontend:
+    build: ./services/frontend
+    image: ${DOCKERHUB_USER:-shopmicro}/frontend:${IMAGE_TAG:-latest}
+    environment:
+      SERVICE_NAME: frontend
+      PRODUCT_SERVICE_URL: http://product-service:5001
+      ORDER_SERVICE_URL: http://order-service:5002
+      USER_SERVICE_URL: http://user-service:5003
+    ports: ["5000:5000"]
+    depends_on: [product-service, order-service, user-service]
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["9090:9090"]
+    depends_on: [frontend, product-service, order-service, user-service]
+  grafana:
+    image: grafana/grafana:11.2.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["3000:3000"]
+    depends_on: [prometheus]
+volumes:
+  postgres-data:
+  grafana-data:

@@ -1,0 +1,12 @@
+# Compose-mode Prometheus config (static targets). The Kubernetes version with
+# pod service-discovery lives in monitoring/k8s-prometheus.yaml.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+scrape_configs:
+  - job_name: prometheus
+    static_configs: [{targets: ["localhost:9090"]}]
+  - job_name: shopmicro-services
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["frontend:5000", "product-service:5001", "order-service:5002", "user-service:5003"]

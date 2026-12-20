@@ -1,0 +1,45 @@
+=== Sun Dec 20 17:00:21 UTC 2026 local run: 4 Flask services, SQLite fallback DB ===
+--- GET product-service /products
+{"products":[{"description":"2.4GHz ergonomic mouse","id":1,"name":"Wireless Mouse","price":2499.0,"stock":50},{"description":"Hot-swappable RGB keyboard","id":2,"name":"Mechanical Keyboard","price":8999.0,"stock":30},{"description":"7-in-1 USB-C hub with HDMI","id":3,"name":"USB-C Hub","price":5499.0,"stock":40},{"description":"Aluminium adjustable stand","id":4,"name":"Laptop Stand","price":3999.0,"stock":25},{"description":"Bluetooth ANC headphones","id":5,"name":"Noise-Cancelling Headphones","price":14999.0,"stock":15}]}
+
+--- GET user-service /users
+{"users":[{"email":"demo@example.com","id":1,"name":"Demo Customer"}]}
+
+--- POST order-service /orders {user 1, product 1, qty 2} (order->user + order->product reserve)
+{"id":1,"product_id":1,"product_name":"Wireless Mouse","quantity":2,"status":"CONFIRMED","total_price":4998.0,"user_id":1}
+
+--- product 1 stock after order (50 -> 48)
+{"description":"2.4GHz ergonomic mouse","id":1,"name":"Wireless Mouse","price":2499.0,"stock":48}
+
+--- POST oversell attempt qty 9999 (expect 409)
+{"available":48,"error":"insufficient stock"}
+
+HTTP 409
+--- frontend homepage title/ids
+id="add-product-button"
+id="order-btn-1"
+id="page-title"
+id="product-list"
+id="search-input"
+--- frontend POST /order (full UI flow)
+Order Confirmed
+id="confirmed-order-id">2
+CONFIRMED
+--- frontend /service-health
+id="health-frontend">frontend: <b>ok
+id="health-product-service">product-service: <b>ok
+id="health-order-service">order-service: <b>ok
+id="health-user-service">user-service: <b>ok
+--- product-service /metrics (excerpt)
+# HELP http_requests_total Total HTTP requests by method, path and status.
+# TYPE http_requests_total counter
+http_requests_total{service="product-service",method="GET",path="/health",status="200"} 3
+http_requests_total{service="product-service",method="GET",path="/products",status="200"} 2
+http_requests_total{service="product-service",method="GET",path="/products/1",status="200"} 1
+http_requests_total{service="product-service",method="POST",path="/products/1/reserve",status="200"} 1
+http_requests_total{service="product-service",method="POST",path="/products/1/reserve",status="409"} 1
+http_requests_total{service="product-service",method="POST",path="/products/2/reserve",status="200"} 1
+# HELP http_errors_total Total 5xx responses.
+# TYPE http_errors_total counter
+http_errors_total{service="product-service"} 0
+# HELP http_request_duration_seconds Request latency histogram.

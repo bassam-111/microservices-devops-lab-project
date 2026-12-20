@@ -1,0 +1,65 @@
+=== Unit tests Sun Dec 20 17:01:28 UTC 2026 - pytest per service (isolated SQLite) ===
+
+===== frontend =====
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-8.3.3, pluggy-1.7.0 -- /home/hatch/workspace/lab-project-microservices-sp23-bai-008/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/hatch/workspace/lab-project-microservices-sp23-bai-008
+collecting ... collected 6 items
+
+services/frontend/tests/test_frontend.py::test_homepage_lists_products_with_selenium_ids PASSED [ 16%]
+services/frontend/tests/test_frontend.py::test_search PASSED             [ 33%]
+services/frontend/tests/test_frontend.py::test_add_product_redirects_with_message PASSED [ 50%]
+services/frontend/tests/test_frontend.py::test_place_order_confirmation PASSED [ 66%]
+services/frontend/tests/test_frontend.py::test_place_order_failure_shows_error PASSED [ 83%]
+services/frontend/tests/test_frontend.py::test_health_page_and_metrics PASSED [100%]
+
+============================== 6 passed in 0.32s ===============================
+
+===== product-service =====
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-8.3.3, pluggy-1.7.0 -- /home/hatch/workspace/lab-project-microservices-sp23-bai-008/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/hatch/workspace/lab-project-microservices-sp23-bai-008
+collecting ... collected 7 items
+
+services/product-service/tests/test_product_service.py::test_health_ready_version PASSED [ 14%]
+services/product-service/tests/test_product_service.py::test_seeded_products_listed PASSED [ 28%]
+services/product-service/tests/test_product_service.py::test_get_product_and_404 PASSED [ 42%]
+services/product-service/tests/test_product_service.py::test_create_product_validation PASSED [ 57%]
+services/product-service/tests/test_product_service.py::test_search PASSED [ 71%]
+services/product-service/tests/test_product_service.py::test_reserve_decrements_stock_and_blocks_oversell PASSED [ 85%]
+services/product-service/tests/test_product_service.py::test_metrics_exposed PASSED [100%]
+
+============================== 7 passed in 0.18s ===============================
+
+===== order-service =====
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-8.3.3, pluggy-1.7.0 -- /home/hatch/workspace/lab-project-microservices-sp23-bai-008/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/hatch/workspace/lab-project-microservices-sp23-bai-008
+collecting ... collected 7 items
+
+services/order-service/tests/test_order_service.py::test_health PASSED   [ 14%]
+services/order-service/tests/test_order_service.py::test_create_order_happy_path PASSED [ 28%]
+services/order-service/tests/test_order_service.py::test_create_order_validation PASSED [ 42%]
+services/order-service/tests/test_order_service.py::test_unknown_user_and_product PASSED [ 57%]
+services/order-service/tests/test_order_service.py::test_insufficient_stock_propagates_409 PASSED [ 71%]
+services/order-service/tests/test_order_service.py::test_downstream_outage_returns_503 PASSED [ 85%]
+services/order-service/tests/test_order_service.py::test_order_404_and_metrics PASSED [100%]
+
+============================== 7 passed in 0.38s ===============================
+
+===== user-service =====
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-8.3.3, pluggy-1.7.0 -- /home/hatch/workspace/lab-project-microservices-sp23-bai-008/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /home/hatch/workspace/lab-project-microservices-sp23-bai-008
+collecting ... collected 4 items
+
+services/user-service/tests/test_user_service.py::test_health_and_seed_user PASSED [ 25%]
+services/user-service/tests/test_user_service.py::test_get_user_and_404 PASSED [ 50%]
+services/user-service/tests/test_user_service.py::test_create_user_validation_and_duplicate PASSED [ 75%]
+services/user-service/tests/test_user_service.py::test_metrics PASSED    [100%]
+
+============================== 4 passed in 0.17s ===============================

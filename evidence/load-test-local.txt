@@ -1,0 +1,6 @@
+=== Sun Dec 20 17:00:55 UTC 2026 stdlib load test vs frontend http://localhost:5000 (Flask dev server, SQLite, single host, continuous workers) ===
+Load test target: http://localhost:5000  (10s per level)
+ Users  Requests  Errors    Req/s     Mean      p50      p95      p99      Max   (latency ms)
+     5      1884       0    188.4     26.6     24.2     42.3     59.4    311.9
+    20      1801       0    180.1    111.6    106.7    169.8    203.6    243.0
+    50      1766       0    176.6    283.7    275.8    447.2    520.1    767.6

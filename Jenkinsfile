@@ -1,0 +1,272 @@
+// ============================================================================
+// ShopMicro CI/CD Pipeline - Group Lab Project (Bassam Zafar SP23-BAI-008, Aleeza Shahid SP23-BAI-003)
+// 8 stages map 1:1 to the project rubric. Required Jenkins setup:
+//   Plugins: Git, Pipeline, Docker Pipeline, JUnit, GitHub Integration
+//   Credentials: 'dockerhub-creds' (DockerHub username + access token)
+//   Parameter DOCKERHUB_USER = your DockerHub username (e.g. bassamzafar)
+//   GitHub webhook -> http://<EC2-PUBLIC-IP>:8080/github-webhook/
+// ============================================================================
+pipeline {
+    agent any
+
+    parameters {
+        string(name: 'DOCKERHUB_USER', defaultValue: 'CHANGE_ME',
+               description: 'DockerHub username that owns the pushed images')
+        string(name: 'CLEANUP_DELAY_MINUTES', defaultValue: '10',
+               description: 'Minutes to wait before cleanup (verification window)')
+        booleanParam(name: 'RUN_CLEANUP', defaultValue: false,
+               description: 'Run the Cleanup stage at the end of this build')
+    }
+
+    environment {
+        SERVICES = 'frontend product-service order-service user-service'
+        IMAGE_TAG = "${BUILD_NUMBER}"          // immutable tag per build
+        NAMESPACE = 'shopmicro'
+    }
+
+    triggers {
+        githubPush()   // Stage 1 requirement: webhook-triggered builds
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+    }
+
+    stages {
+
+        // ------------------------------------------------------------------
+        // STAGE 1 [3 marks]: fetch source from GitHub, show repo/branch/status
+        // ------------------------------------------------------------------
+        stage('1. Code Fetch') {
+            steps {
+                checkout scm
+                sh '''
+                    echo "Repository : $(git config --get remote.origin.url)"
+                    echo "Branch     : $(git rev-parse --abbrev-ref HEAD)"
+                    echo "Commit     : $(git rev-parse --short HEAD)"
+                    echo "Checkout status:"
+                    git status --short
+                    git log -1 --oneline
+                '''
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // STAGE 2 [3 marks]: build every microservice in a Docker agent.
+        // A failure here stops the pipeline (later stages never run).
+        // ------------------------------------------------------------------
+        stage('2. Code Build') {
+            agent {
+                docker {
+                    image 'python:3.12-slim'
+                    reuseNode true
+                }
+            }
+            steps {
+                sh '''
+                    set -e
+                    for svc in $SERVICES; do
+                        echo "=== Building $svc ==="
+                        python -m pip install -q -r services/$svc/requirements.txt
+                        python -m py_compile services/$svc/app.py services/$svc/common.py
+                    done
+                    echo "All microservices built successfully."
+                '''
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // STAGE 3 [4 marks]: pytest unit tests, JUnit report, hard gate
+        // ------------------------------------------------------------------
+        stage('3. Code Unit Testing') {
+            agent {
+                docker {
+                    image 'python:3.12-slim'
+                    reuseNode true
+                }
+            }
+            steps {
+                sh '''
+                    set -e
+                    pip install -q pytest==8.3.3
+                    mkdir -p reports
+                    for svc in $SERVICES; do
+                        echo "=== Unit tests: $svc ==="
+                        pip install -q -r services/$svc/requirements.txt
+                        python -m pytest services/$svc/tests -v \
+                            --junitxml=reports/unit-$svc.xml
+                    done
+                '''
+            }
+            post {
+                always { junit 'reports/unit-*.xml' }
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // STAGE 4 [4 marks]: Docker images, tagged + pushed to DockerHub.
+        // Kubernetes manifests reference exactly these image names/tags.
+        // ------------------------------------------------------------------
+        stage('4. Docker Image Creation') {
+            steps {
+                script {
+                    if (params.DOCKERHUB_USER == 'CHANGE_ME') {
+                        error 'Set the DOCKERHUB_USER parameter to your DockerHub username first.'
+                    }
+                }
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
+                        usernameVariable: 'DH_USER', passwordVariable: 'DH_PASS')]) {
+                    sh '''
+                        set -e
+                        echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+                        for svc in $SERVICES; do
+                            echo "=== Image: $DOCKERHUB_USER/$svc:$IMAGE_TAG ==="
+                            docker build -t $DOCKERHUB_USER/$svc:$IMAGE_TAG \
+                                         -t $DOCKERHUB_USER/$svc:latest \
+                                         services/$svc
+                            docker push $DOCKERHUB_USER/$svc:$IMAGE_TAG
+                            docker push $DOCKERHUB_USER/$svc:latest
+                        done
+                        docker logout
+                    '''
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // STAGE 5 [6 marks]: Selenium functional tests against the real
+        // compose stack. Screenshots archived on failure. Hard gate.
+        // ------------------------------------------------------------------
+        stage('5. Functional Testing') {
+            steps {
+                sh '''
+                    set -e
+                    export DOCKERHUB_USER=$DOCKERHUB_USER IMAGE_TAG=$IMAGE_TAG
+                    docker compose up -d --build
+                    echo "Waiting for frontend health..."
+                    for i in $(seq 1 30); do
+                        curl -sf http://localhost:5000/health && break || sleep 5
+                    done
+                    curl -sf http://localhost:5000/health
+                '''
+                sh '''
+                    pip install -q -r tests/functional/requirements.txt || \
+                        pip3 install -q -r tests/functional/requirements.txt
+                    mkdir -p reports screenshots
+                    BASE_URL=http://localhost:5000 SCREENSHOT_DIR=screenshots \
+                        python3 -m pytest tests/functional -v \
+                        --junitxml=reports/functional.xml
+                '''
+            }
+            post {
+                always {
+                    junit 'reports/functional.xml'
+                    archiveArtifacts artifacts: 'screenshots/**', allowEmptyArchive: true
+                    sh 'docker compose down -v || true'
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // STAGE 6 [15 marks]: Minikube deployment, HPA scaling demo,
+        // pod-kill fault recovery, zero-downtime rolling update.
+        // ------------------------------------------------------------------
+        stage('6. Kubernetes Deployment') {
+            steps {
+                sh '''
+                    set -e
+                    minikube status || minikube start --driver=docker --cpus=2 --memory=4096
+                    minikube addons enable metrics-server
+                    # Point manifests at the images pushed in Stage 4
+                    sed -i "s|DOCKERHUB_USER/|$DOCKERHUB_USER/|g; s|:latest|:$IMAGE_TAG|g" k8s/0[4-7]-*.yaml
+                    kubectl apply -f k8s/
+                    for d in postgres frontend product-service order-service user-service; do
+                        kubectl -n $NAMESPACE rollout status deployment/$d --timeout=300s
+                    done
+                    kubectl -n $NAMESPACE get pods,svc,hpa,pv,pvc
+                '''
+                sh '''
+                    echo "=== Fault tolerance: deleting one frontend pod ==="
+                    POD=$(kubectl -n $NAMESPACE get pod -l app=frontend -o jsonpath='{.items[0].metadata.name}')
+                    kubectl -n $NAMESPACE delete pod $POD
+                    kubectl -n $NAMESPACE rollout status deployment/frontend --timeout=180s
+                    kubectl -n $NAMESPACE get pods -l app=frontend
+                    echo "=== Rolling update demo (APP_VERSION bump) ==="
+                    kubectl -n $NAMESPACE set env deployment/frontend APP_VERSION=1.0.$BUILD_NUMBER
+                    kubectl -n $NAMESPACE rollout status deployment/frontend --timeout=180s
+                    kubectl -n $NAMESPACE rollout history deployment/frontend
+                '''
+                sh '''
+                    echo "=== HPA load demo: generating load, watching replicas ==="
+                    FRONTEND_URL=$(minikube service frontend -n $NAMESPACE --url)
+                    python3 load/load_test.py --url $FRONTEND_URL --levels 10,50,100 --duration 30 || true
+                    kubectl -n $NAMESPACE get hpa
+                    kubectl -n $NAMESPACE get pods -l app=frontend
+                '''
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // STAGE 7 [12 marks]: Prometheus + Grafana, verified via their APIs
+        // ------------------------------------------------------------------
+        stage('7. Prometheus and Grafana') {
+            steps {
+                sh '''
+                    set -e
+                    kubectl apply -f monitoring/k8s-rbac.yaml
+                    kubectl apply -f monitoring/k8s-prometheus.yaml
+                    kubectl apply -f monitoring/k8s-grafana.yaml
+                    kubectl -n $NAMESPACE rollout status deployment/prometheus --timeout=300s
+                    kubectl -n $NAMESPACE rollout status deployment/grafana --timeout=300s
+                    kubectl -n $NAMESPACE port-forward svc/prometheus 9090:9090 &
+                    kubectl -n $NAMESPACE port-forward svc/grafana 3000:3000 &
+                    sleep 10
+                    echo "Prometheus targets:"
+                    curl -s http://localhost:9090/api/v1/targets | head -c 2000; echo
+                    echo "Grafana health + provisioned dashboard:"
+                    curl -s http://localhost:3000/api/health; echo
+                    curl -s -u admin:admin http://localhost:3000/api/search | head -c 1000; echo
+                    echo "Grafana UI : $(minikube service grafana -n $NAMESPACE --url)"
+                    echo "Prometheus : $(minikube service prometheus -n $NAMESPACE --url)"
+                    echo "Frontend   : $(minikube service frontend -n $NAMESPACE --url)"
+                '''
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // STAGE 8 [3 marks]: delayed cleanup of Docker + Kubernetes resources
+        // ------------------------------------------------------------------
+        stage('8. Cleanup') {
+            when { expression { return params.RUN_CLEANUP } }
+            steps {
+                sh '''
+                    echo "Waiting $CLEANUP_DELAY_MINUTES minute(s) for verification before cleanup..."
+                    sleep $((CLEANUP_DELAY_MINUTES * 60))
+                    docker compose down -v --rmi local || true
+                    for svc in $SERVICES; do
+                        docker rmi $DOCKERHUB_USER/$svc:$IMAGE_TAG $DOCKERHUB_USER/$svc:latest || true
+                    done
+                    kubectl delete namespace $NAMESPACE --ignore-not-found
+                    kubectl delete pv postgres-pv --ignore-not-found
+                    kubectl delete clusterrolebinding prometheus --ignore-not-found
+                    kubectl delete clusterrole prometheus --ignore-not-found
+                    echo "Cleanup complete."
+                '''
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
+        }
+        success {
+            echo "Pipeline SUCCESS - build ${BUILD_NUMBER} deployed. Capture screenshots per SCREENSHOTS_CHECKLIST.md"
+        }
+        failure {
+            echo "Pipeline FAILED at stage shown above. Later stages were not executed (fail-fast gates)."
+        }
+    }
+}

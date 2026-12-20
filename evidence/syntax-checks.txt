@@ -1,0 +1,7 @@
+bash -n OK: scripts/cleanup.sh
+bash -n OK: scripts/demo-fault-recovery.sh
+bash -n OK: scripts/demo-hpa.sh
+bash -n OK: scripts/demo-rolling-update.sh
+bash -n OK: scripts/deploy-minikube.sh
+bash -n OK: scripts/setup-ec2.sh
+py_compile OK: all services, load, selenium suite
