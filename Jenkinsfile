@@ -152,12 +152,17 @@ pipeline {
                     curl -sf http://localhost:5000/health
                 '''
                 sh '''
-                    pip install -q -r tests/functional/requirements.txt || \
-                        pip3 install -q -r tests/functional/requirements.txt
                     mkdir -p reports screenshots
-                    BASE_URL=http://localhost:5000 SCREENSHOT_DIR=screenshots \
-                        python3 -m pytest tests/functional -v \
-                        --junitxml=reports/functional.xml
+                    # Selenium runs in a container (headless Chromium) so the
+                    # Jenkins agent needs no host Chrome/pip installation.
+                    docker run --rm --network host \
+                        -v "$PWD:/work" -w /work \
+                        -e BASE_URL=http://localhost:5000 \
+                        -e SCREENSHOT_DIR=screenshots \
+                        python:3.12-slim sh -c '
+                            apt-get update -qq && apt-get install -y -qq chromium chromium-driver >/dev/null &&
+                            pip install -q -r tests/functional/requirements.txt &&
+                            python -m pytest tests/functional -v --junitxml=reports/functional.xml'
                 '''
             }
             post {
