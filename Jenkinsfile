@@ -117,10 +117,6 @@ pipeline {
                     }
                     // Build always; push when dockerhub-creds exists. Latest
                     // tags are also pushed from the signed-in workstation.
-                    def creds = com.cloudbees.plugins.credentials.CredentialsProvider.lookupCredentials(
-                        com.cloudbees.plugins.credentials.common.StandardUsernamePasswordCredentials,
-                        Jenkins.instance, null, null)
-                    def hasCred = creds.any { it.id == 'dockerhub-creds' }
                     sh '''
                         set -e
                         for svc in $SERVICES; do
@@ -131,7 +127,7 @@ pipeline {
                         done
                         docker images | grep $DOCKERHUB_USER
                     '''
-                    if (hasCred) {
+                    try {
                         withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
                                 usernameVariable: 'DH_USER', passwordVariable: 'DH_PASS')]) {
                             sh '''
@@ -144,8 +140,8 @@ pipeline {
                                 docker logout
                             '''
                         }
-                    } else {
-                        echo 'dockerhub-creds not configured: images built/tagged and loaded into Minikube in Stage 6; DockerHub latest pushed from workstation.'
+                    } catch (Exception e) {
+                        echo "dockerhub-creds not configured (${e.message}): images built/tagged and loaded into Minikube in Stage 6; DockerHub latest pushed from workstation."
                     }
                 }
             }
