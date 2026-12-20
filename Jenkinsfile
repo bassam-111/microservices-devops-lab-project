@@ -156,12 +156,17 @@ pipeline {
                 sh '''
                     set -e
                     export DOCKERHUB_USER=$DOCKERHUB_USER IMAGE_TAG=$IMAGE_TAG
+                    docker compose down -v || true
                     docker compose up -d --build
-                    echo "Waiting for frontend health..."
-                    for i in $(seq 1 30); do
-                        curl -sf http://localhost:5000/health && break || sleep 5
+                    for port in 5000 5001 5002 5003; do
+                        echo "Waiting for service on port $port..."
+                        for i in $(seq 1 60); do
+                            curl -sf http://localhost:$port/health && break || sleep 5
+                        done
+                        curl -sf http://localhost:$port/health || { docker compose ps; docker compose logs --tail=50; exit 1; }
+                        echo
                     done
-                    curl -sf http://localhost:5000/health
+                    sleep 5
                 '''
                 sh '''
                     mkdir -p reports screenshots
