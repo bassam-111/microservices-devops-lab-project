@@ -65,7 +65,18 @@ def create_order():
     log.info(f"order {row['id']} confirmed: {qty} x {product['name']} = {total}")
     return jsonify(row), 201
 
-if __name__ == "__main__":
-    init_db(); app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5002)))
-else:
+def safe_init_db():
+    """Retry init: concurrent gunicorn workers/replicas race CREATE TABLE on fresh DB."""
+    import time
+    for attempt in range(10):
+        try:
+            init_db(); return
+        except Exception as e:
+            log.warning(f"init_db attempt {attempt+1} failed ({e}); retrying")
+            time.sleep(2)
     init_db()
+
+if __name__ == "__main__":
+    safe_init_db(); app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5002)))
+else:
+    safe_init_db()
