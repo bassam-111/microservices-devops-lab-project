@@ -38,7 +38,7 @@ spec:
             - name: POSTGRES_PASSWORD
               valueFrom: {secretKeyRef: {name: shopmicro-secret, key: POSTGRES_PASSWORD}}
           resources:
-            requests: {cpu: "100m", memory: "128Mi"}
+            requests: {cpu: "50m", memory: "128Mi"}
             limits: {cpu: "500m", memory: "512Mi"}
           readinessProbe:
             exec: {command: ["pg_isready", "-U", "shopmicro"]}

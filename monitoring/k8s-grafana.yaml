@@ -293,7 +293,7 @@ spec:
             - {name: GF_SECURITY_ADMIN_PASSWORD, value: admin}
             - {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
           resources:
-            requests: {cpu: "100m", memory: "128Mi"}
+            requests: {cpu: "50m", memory: "128Mi"}
             limits: {cpu: "500m", memory: "512Mi"}
           readinessProbe:
             httpGet: {path: /api/health, port: 3000}

@@ -28,7 +28,7 @@ spec:
             - name: DATABASE_URL
               valueFrom: {secretKeyRef: {name: shopmicro-secret, key: DATABASE_URL}}
           resources:
-            requests: {cpu: "100m", memory: "128Mi"}
+            requests: {cpu: "50m", memory: "128Mi"}
             limits: {cpu: "500m", memory: "256Mi"}
           livenessProbe:
             httpGet: {path: /health, port: 5001}

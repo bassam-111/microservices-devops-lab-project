@@ -194,7 +194,7 @@ pipeline {
             steps {
                 sh '''
                     set -e
-                    minikube status || minikube start --driver=docker --cpus=2 --memory=4096
+                    minikube status || minikube start --driver=docker --cpus=4 --memory=6144
                     minikube addons enable metrics-server
                     # Point manifests at the images pushed in Stage 4
                     sed -i "s|DOCKERHUB_USER/|$DOCKERHUB_USER/|g; s|:latest|:$IMAGE_TAG|g; s|imagePullPolicy: Always|imagePullPolicy: IfNotPresent|g" k8s/0[4-7]-*.yaml
@@ -219,7 +219,7 @@ pipeline {
                 sh '''
                     echo "=== HPA load demo: generating load, watching replicas ==="
                     FRONTEND_URL=$(minikube service frontend -n $NAMESPACE --url)
-                    python3 load/load_test.py --url $FRONTEND_URL --levels 10,50,100 --duration 30 || true
+                    python3 load/load_test.py --url $FRONTEND_URL --levels 10,50 --duration 20 || true
                     kubectl -n $NAMESPACE get hpa
                     kubectl -n $NAMESPACE get pods -l app=frontend
                 '''
@@ -236,8 +236,9 @@ pipeline {
                     kubectl apply -f monitoring/k8s-rbac.yaml
                     kubectl apply -f monitoring/k8s-prometheus.yaml
                     kubectl apply -f monitoring/k8s-grafana.yaml
-                    kubectl -n $NAMESPACE rollout status deployment/prometheus --timeout=300s
-                    kubectl -n $NAMESPACE rollout status deployment/grafana --timeout=300s
+                    kubectl -n $NAMESPACE scale deployment/frontend deployment/product-service --replicas=2 || true
+                    kubectl -n $NAMESPACE rollout status deployment/prometheus --timeout=600s
+                    kubectl -n $NAMESPACE rollout status deployment/grafana --timeout=600s
                     kubectl -n $NAMESPACE port-forward svc/prometheus 9090:9090 &
                     kubectl -n $NAMESPACE port-forward svc/grafana 3000:3000 &
                     sleep 10
