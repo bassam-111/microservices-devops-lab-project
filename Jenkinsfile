@@ -203,7 +203,7 @@ pipeline {
                     # Point manifests at the images pushed in Stage 4
                     sed -i "s|DOCKERHUB_USER/|$DOCKERHUB_USER/|g; s|:latest|:$IMAGE_TAG|g; s|imagePullPolicy: Always|imagePullPolicy: IfNotPresent|g" k8s/0[4-7]-*.yaml
                     for svc in $SERVICES; do minikube image load $DOCKERHUB_USER/$svc:$IMAGE_TAG || true; done
-                    kubectl apply -f k8s/
+                    for f in k8s/0*.yaml; do kubectl apply -f $f; done
                     for d in postgres frontend product-service order-service user-service; do
                         kubectl -n $NAMESPACE rollout status deployment/$d --timeout=300s
                     done
