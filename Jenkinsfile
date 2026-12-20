@@ -69,7 +69,7 @@ pipeline {
                     set -e
                     for svc in $SERVICES; do
                         echo "=== Building $svc ==="
-                        HOME=/tmp PIP_CACHE_DIR=/tmp/pip-cache python -m pip install -q --no-cache-dir -r services/$svc/requirements.txt
+                        PIP_CACHE_DIR=/tmp/pip-cache python -m pip install -q --no-cache-dir --target=/tmp/pylibs -r services/$svc/requirements.txt
                         python -m py_compile services/$svc/app.py services/$svc/common.py
                     done
                     echo "All microservices built successfully."
@@ -90,12 +90,12 @@ pipeline {
             steps {
                 sh '''
                     set -e
-                    HOME=/tmp PIP_CACHE_DIR=/tmp/pip-cache pip install -q --no-cache-dir pytest==8.3.3
+                    PIP_CACHE_DIR=/tmp/pip-cache pip install -q --no-cache-dir --target=/tmp/pylibs pytest==8.3.3
                     mkdir -p reports
                     for svc in $SERVICES; do
                         echo "=== Unit tests: $svc ==="
-                        HOME=/tmp PIP_CACHE_DIR=/tmp/pip-cache pip install -q --no-cache-dir -r services/$svc/requirements.txt
-                        python -m pytest services/$svc/tests -v \
+                        PIP_CACHE_DIR=/tmp/pip-cache pip install -q --no-cache-dir --target=/tmp/pylibs -r services/$svc/requirements.txt
+                        PYTHONPATH=/tmp/pylibs python -m pytest services/$svc/tests -v \
                             --junitxml=reports/unit-$svc.xml
                     done
                 '''
@@ -177,7 +177,7 @@ pipeline {
                         -e SCREENSHOT_DIR=screenshots \
                         python:3.12-slim sh -c '
                             apt-get update -qq && apt-get install -y -qq chromium chromium-driver >/dev/null &&
-                            HOME=/tmp PIP_CACHE_DIR=/tmp/pip-cache pip install -q --no-cache-dir -r tests/functional/requirements.txt &&
+                            PIP_CACHE_DIR=/tmp/pip-cache pip install -q --no-cache-dir -r tests/functional/requirements.txt &&
                             python -m pytest tests/functional -v --junitxml=reports/functional.xml'
                 '''
             }
