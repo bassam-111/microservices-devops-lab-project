@@ -200,7 +200,7 @@ pipeline {
                 sh '''
                     set -e
                     minikube delete || true
-                    minikube start --driver=docker --cpus=4 --memory=6144
+                    minikube start --driver=docker --cpus=2 --memory=6144
                     minikube addons enable metrics-server
                     # Point manifests at the images pushed in Stage 4
                     sed -i "s|DOCKERHUB_USER/|$DOCKERHUB_USER/|g; s|:latest|:$IMAGE_TAG|g; s|imagePullPolicy: Always|imagePullPolicy: IfNotPresent|g" k8s/0[4-7]-*.yaml
