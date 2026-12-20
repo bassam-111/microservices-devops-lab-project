@@ -3,14 +3,14 @@
 // 8 stages map 1:1 to the project rubric. Required Jenkins setup:
 //   Plugins: Git, Pipeline, Docker Pipeline, JUnit, GitHub Integration
 //   Credentials: 'dockerhub-creds' (DockerHub username + access token)
-//   Parameter DOCKERHUB_USER = your DockerHub username (e.g. bassamzafar)
+//   Parameter DOCKERHUB_USER = your DockerHub username (bassamzafar802)
 //   GitHub webhook -> http://<EC2-PUBLIC-IP>:8080/github-webhook/
 // ============================================================================
 pipeline {
     agent any
 
     parameters {
-        string(name: 'DOCKERHUB_USER', defaultValue: 'CHANGE_ME',
+        string(name: 'DOCKERHUB_USER', defaultValue: 'bassamzafar802',
                description: 'DockerHub username that owns the pushed images')
         string(name: 'CLEANUP_DELAY_MINUTES', defaultValue: '10',
                description: 'Minutes to wait before cleanup (verification window)')

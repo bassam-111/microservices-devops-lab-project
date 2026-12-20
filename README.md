@@ -8,6 +8,8 @@ unit tests → DockerHub → Selenium functional tests), deployed to Kubernetes
 (Minikube) with HPA autoscaling, fault recovery and zero-downtime rolling
 updates, and monitored with Prometheus + Grafana.
 
+> **GitHub:** https://github.com/bassam-111/microservices-devops-lab-project ·
+> **DockerHub:** https://hub.docker.com/u/bassamzafar802 (images: `bassamzafar802/frontend`, `/product-service`, `/order-service`, `/user-service`) ·
 > **Report:** `Zafar_SP23-BAI-008_LabProject_Report.pdf` ·
 > **Screenshot guide:** `SCREENSHOTS_CHECKLIST.md` ·
 > **Real local evidence:** `evidence/`
